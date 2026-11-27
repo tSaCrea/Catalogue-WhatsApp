@@ -186,6 +186,7 @@ body.lock{overflow:hidden}
 .ldfill{clip-path:inset(100% 0 0 0);animation:ldup 1.3s ease-in-out infinite}
 @keyframes ldup{0%{clip-path:inset(100% 0 0 0)}80%,100%{clip-path:inset(0 0 0 0)}}
 @media (prefers-reduced-motion:reduce){.ldfill{animation:none;clip-path:none}}
+.send.more{margin-top:10px}#sendMore{display:block}
 /* Grands écrans (ordinateur) : page plus large, plus de colonnes. Le téléphone ne change pas. */
 @media (min-width:900px){
 .wrap{max-width:1180px}
@@ -222,7 +223,7 @@ function fb(){this.onerror=null;this.src=LD_DEF}a.onerror=f.onerror=fb;a.src=f.s
 <p>Choisissez vos produits, validez : votre commande arrive directement sur notre WhatsApp.</p></header>
 <div class="chips" id="chips" role="group" aria-label="Catégories"></div>
 <main class="grid" id="grid"></main>
-<p class="foot"><a href="#espace">Espace commerçant</a></p>
+<p class="foot"><a href="#espace">Espace commerçant</a></p><p class="foot" id="sellLink" hidden>Vous êtes commerçant ? <a href="#espace">Proposez vos articles sur <span id="sellName"></span></a></p>
 </div>
 <div id="espace" hidden></div>
 <p id="info" class="note" hidden></p>
@@ -236,7 +237,7 @@ function fb(){this.onerror=null;this.src=LD_DEF}a.onerror=f.onerror=fb;a.src=f.s
 <label for="nom">Votre nom</label><input id="nom" autocomplete="name" placeholder="Ex : Awa Koné">
 <label for="adr">Quartier / adresse de livraison</label><textarea id="adr" rows="2" placeholder="Ex : Cocody Angré, près de la pharmacie"></textarea>
 <div class="geo"><button type="button" class="btn alt" id="geoBtn">📍 Partager ma position exacte</button><p class="note" id="geoMsg" role="status">Facilite la livraison. Votre position n’est envoyée qu’au commerçant, avec votre commande.</p></div>
-<a class="send" id="send" href="#" target="_blank" rel="noopener" aria-disabled="true">Envoyer ma commande sur WhatsApp</a>
+<a class="send" id="send" href="#" target="_blank" rel="noopener" aria-disabled="true">Envoyer ma commande sur WhatsApp</a><div id="sendMore"></div><p class="note" id="sendNote" hidden>Votre panier contient des articles de plusieurs vendeurs : envoyez une commande à chacun d’eux.</p>
 <button type="button" class="btn alt" id="sendImg" hidden>🖼️ Envoyer avec les photos des articles</button><p class="note" id="sendImgHint" hidden></p>
 <p class="note">Un message déjà rédigé s’ouvre dans WhatsApp. Vous n’avez plus qu’à l’envoyer.</p>
 </div></div>
@@ -298,7 +299,7 @@ function applyBrand(){
   setImg("logo",S.logo_url);renderBanner();
 }
 function renderShop(){
-  $("nomShop").textContent=S.boutique;$("accroche").textContent=S.accroche||"";$("accroche").hidden=!S.accroche;applyBrand();
+  $("nomShop").textContent=S.boutique;$("sellLink").hidden=!S.est_plateforme;$("sellName").textContent=S.boutique;$("accroche").textContent=S.accroche||"";$("accroche").hidden=!S.accroche;applyBrand();
   var fi=S.flash_info||"";$("flash").hidden=!fi;$("flashTxt").textContent=fi;$("flashTxt").style.animationDuration=Math.max(10,fi.length*0.25)+"s";
   document.title=S.boutique+" – Commandez sur WhatsApp";
   if(cat!=="Tout"&&cat!=="__fav"&&cats().indexOf(cat)<0)cat="Tout";
@@ -348,7 +349,7 @@ function renderBar(){var t=totals();$("open").disabled=!t.n;$("count").textConte
 var SEL={},CARTMSG="";
 function renderSheet(){
   Object.keys(SEL).forEach(function(k){if(!cart[k])delete SEL[k]});
-  var r="",n=0;Object.keys(cart).forEach(function(k){var p=prod(k),q=cart[k];if(p&&q){n++;r+='<div class="line"><label class="sel"><input type="checkbox" class="cksel" data-k="'+esc(k)+'"><span>'+q+" × "+esc(p.nom)+esc(lab(k))+'</span></label><strong>'+fmt(q*p.prix)+'</strong></div>'}});
+  var r="",n=0;Object.keys(cart).forEach(function(k){var p=prod(k),q=cart[k];if(p&&q){n++;r+='<div class="line"><label class="sel"><input type="checkbox" class="cksel" data-k="'+esc(k)+'"><span>'+q+" × "+esc(p.nom)+esc(lab(k))+(groups().length>1?' <small>· '+esc(grpInfo(grpKey(p)).nom)+'</small>':'')+'</span></label><strong>'+fmt(q*p.prix)+'</strong></div>'}});
   var tools=n?'<div class="carttools"><label class="sel"><input type="checkbox" class="cksel" id="selAll"><span>Tout sélectionner</span></label><button type="button" class="btn danger" id="delSel" disabled>Supprimer la sélection</button></div>':'';
   $("lines").innerHTML=(CARTMSG?'<p class="ok" role="status">'+esc(CARTMSG)+'</p>':'')+tools+(r||'<p class="note">Votre panier est vide. Ajoutez des articles pour commander.</p>');
   $("total").textContent=fmt(totals().s);updateLink();syncSel();
@@ -418,23 +419,43 @@ async function orderImage(){
 $("sendImg").addEventListener("click",async function(){
   var b=this,t=b.textContent;b.disabled=true;b.textContent="Préparation de l’image…";
   try{
-    var f=await orderImage(),d={text:message(),title:"Commande "+S.boutique};
+    recordOrder(groups()[0]);var f=await orderImage(),d={text:message(),title:"Commande "+S.boutique};
     if(f&&navigator.canShare({files:[f]}))d.files=[f];
     await navigator.share(d);
   }catch(e){if(!(e&&e.name==="AbortError"))window.open($("send").href,"_blank","noopener")}
   b.textContent=t;updateLink();
 });
-function message(){
-  var m="Bonjour "+S.boutique+", je souhaite commander :\n\n";
-  Object.keys(cart).forEach(function(k){var p=prod(k),q=cart[k];if(p&&q){m+="• "+q+" × "+p.nom+lab(k)+" = "+fmt(q*p.prix)+"\n";var il=imgLink(p);if(il)m+="   Photo : "+il+"\n"}});
-  m+="\nTotal : "+fmt(totals().s)+"\n";
+var SENT={};
+function grpKey(p){return p.vendeur_id||"-"}
+function grpInfo(k){var v=S.vendeurs&&S.vendeurs[k];return k!=="-"&&v?{nom:v.boutique,wa:v.whatsapp}:{nom:S.boutique,wa:S.whatsapp}}
+function groups(){var g=[];Object.keys(cart).forEach(function(k){var p=prod(k);if(p&&cart[k]){var x=grpKey(p);if(g.indexOf(x)<0)g.push(x)}});return g}
+function groupTotal(gk){var t=0;Object.keys(cart).forEach(function(k){var p=prod(k);if(p&&cart[k]&&grpKey(p)===gk)t+=cart[k]*p.prix});return t}
+/* Enregistre la commande (une par vendeur) pour que le propriétaire la voie et calcule sa commission */
+function recordOrder(gk){
+  if(!S||!S.est_plateforme)return;
+  var items=[];Object.keys(cart).forEach(function(k){var p=prod(k);if(p&&cart[k]&&grpKey(p)===gk)items.push({id:p.id,qte:cart[k],taille:String(k).split("::")[1]||""})});
+  if(!items.length)return;var sig=gk+JSON.stringify(items)+val("nom");if(SENT[sig])return;SENT[sig]=1;
+  try{var r=sb.rpc("passer_commande",{p_slug:S.slug,p_nom:val("nom"),p_adresse:"",p_items:items});if(r&&r.then)r.then(function(){},function(){})}catch(e){}
+}
+$("sheet").addEventListener("click",function(e){var a=e.target.closest("a.send[data-grp]");if(a&&a.getAttribute("aria-disabled")!=="true")recordOrder(a.getAttribute("data-grp"))});
+function message(gk){
+  gk=gk||groups()[0]||"-";var gi=grpInfo(gk);
+  var m="Bonjour "+gi.nom+", je souhaite commander :\\n\\n";
+  Object.keys(cart).forEach(function(k){var p=prod(k),q=cart[k];if(p&&q&&grpKey(p)===gk){m+="• "+q+" × "+p.nom+lab(k)+" = "+fmt(q*p.prix)+"\n";var il=imgLink(p);if(il)m+="   Photo : "+il+"\n"}});
+  m+="\nTotal : "+fmt(groupTotal(gk))+"\n";
   if(val("nom"))m+="Nom : "+val("nom")+"\n";if(val("adr"))m+="Livraison : "+val("adr")+"\n";if(POS)m+="Position GPS : "+mapUrl()+" (précision ≈ "+Math.round(POS.acc)+" m)\n";
   return m+"\nMerci !";
 }
 function updateLink(){
-  var ok=totals().n>0&&val("nom")&&(val("adr")||POS),a=$("send");$("sendImg").disabled=!ok;
-  a.setAttribute("aria-disabled",ok?"false":"true");
-  a.href=ok?"https://wa.me/"+String(S.whatsapp).replace(/\D/g,"")+"?text="+encodeURIComponent(message()):"#";
+  var ok=totals().n>0&&val("nom")&&(val("adr")||POS),gs=groups(),a=$("send"),many=gs.length>1,g0=gs[0]||"-";
+  $("sendImg").disabled=!ok;
+  function href(gk){return ok?"https://wa.me/"+String(grpInfo(gk).wa).replace(/\D/g,"")+"?text="+encodeURIComponent(message(gk)):"#"}
+  a.setAttribute("data-grp",g0);a.setAttribute("aria-disabled",ok?"false":"true");a.href=href(g0);
+  a.textContent=many?"Envoyer à "+grpInfo(g0).nom+" ("+fmt(groupTotal(g0))+")":"Envoyer ma commande sur WhatsApp";
+  $("sendMore").innerHTML=gs.slice(1).map(function(gk){return '<a class="send more" data-grp="'+esc(gk)+'" href="'+esc(href(gk))+'" target="_blank" rel="noopener" aria-disabled="'+(ok?"false":"true")+'">Envoyer à '+esc(grpInfo(gk).nom)+' ('+fmt(groupTotal(gk))+')</a>'}).join("");
+  $("sendNote").hidden=!many;
+  if(many){$("sendImg").hidden=true;$("sendImgHint").hidden=true}
+  else if(canShareFiles()){$("sendImg").hidden=false;$("sendImgHint").hidden=false;$("sendImgHint").textContent="Choisissez WhatsApp, puis le contact de la boutique (+"+String(grpInfo(g0).wa).replace(/\D/g,"")+"). La photo de chaque article est jointe."}
 }
 $("chips").addEventListener("click",function(e){var b=e.target.closest("[data-c]"),c=b&&b.getAttribute("data-c");if(c){cat=c;ldShow(350);renderShop()}});
 function renderMenu(){
@@ -544,8 +565,10 @@ $("pm").addEventListener("click",function(e){
 async function loadShop(slug,pid){
   var c=await sb.from("catalogues").select("*").eq("slug",slug).maybeSingle();
   if(!c.data){return info("Ce catalogue n’existe pas.")}
-  var p=await sb.from("produits").select("*").eq("catalogue_id",c.data.id).order("id");
-  S=c.data;S.slug=slug;var ll=S.logo_chargement||S.logo_url||"";setLoaderLogo(ll);try{localStorage.setItem("ldr:"+slug,ll)}catch(e){}S.produits=(p.data||[]).sort(function(a,b){return (b.vues||0)-(a.vues||0)||a.id-b.id});loadFavs();cart={};POS=null;$("q").value="";qs="";$("shop").hidden=false;$("cartbar").hidden=false;renderShop();if(pid)showProd(pid);
+  var rows=null,vend={};
+  if(c.data.est_plateforme){var mk=await sb.rpc("catalogue_marche",{p_slug:slug});if(mk&&mk.data){rows=mk.data.produits||[];vend=mk.data.vendeurs||{}}}
+  if(!rows){var p=await sb.from("produits").select("*").eq("catalogue_id",c.data.id).order("id");rows=p.data||[]}
+  S=c.data;S.slug=slug;var ll=S.logo_chargement||S.logo_url||"";setLoaderLogo(ll);try{localStorage.setItem("ldr:"+slug,ll)}catch(e){}S.vendeurs=vend;S.produits=rows.sort(function(a,b){return (b.vues||0)-(a.vues||0)||a.id-b.id});loadFavs();cart={};POS=null;$("q").value="";qs="";$("shop").hidden=false;$("cartbar").hidden=false;renderShop();if(pid)showProd(pid);
 }
 function info(t){$("info").hidden=!t;$("info").textContent=t||""}
 
@@ -558,6 +581,9 @@ async function renderEspace(){
   if(!D.user)return authView();
   var c=await sb.from("catalogues").select("*").eq("owner",D.user.id).maybeSingle();D.cat=c.data;
   if(!D.cat)return createView();
+  D.plat=null;D.pendN=0;
+  if(D.cat.est_plateforme){var q1=await sb.from("produits").select("id").eq("marche_statut","en_attente");D.pendN=(q1.data||[]).length}
+  else{var pl=await sb.from("catalogues").select("slug,boutique,commission_pct").eq("est_plateforme",true).maybeSingle();D.plat=pl.data||null}
   var p=await sb.from("produits").select("*").eq("catalogue_id",D.cat.id).order("id");D.prods=p.data||[];
   dash();
 }
@@ -634,8 +660,12 @@ function dash(){
   var url=location.origin+location.pathname+"?b="+D.cat.slug;
   var h='<div class="top"><h1>'+esc(D.cat.boutique)+'</h1><div><a href="?b='+esc(D.cat.slug)+'" target="_blank" rel="noopener">Voir mon catalogue</a> · <button class="x" style="font-size:1rem;text-decoration:underline" data-act="logout">Se déconnecter</button></div></div>'+
   '<div class="box"><label for="lien">Lien à envoyer à vos clients</label><input id="lien" readonly value="'+esc(url)+'"><div class="row"><button class="btn alt" data-act="copy">Copier le lien</button></div></div>'+
-  '<div class="chips" style="margin-top:12px" role="group" aria-label="Sections"><button class="chip" aria-pressed="'+(D.tab==="produits")+'" data-act="tab" data-v="produits">Produits</button><button class="chip" aria-pressed="'+(D.tab==="params")+'" data-act="tab" data-v="params">Nom et WhatsApp</button></div>'+msgs();
-  if(D.tab==="params"){
+  tabsHTML()+msgs();
+  if(D.tab==="valider"&&D.cat.est_plateforme){h+=validerHTML()}
+  else if(D.tab==="commandes"&&D.cat.est_plateforme){h+=commandesHTML()}
+  else if(D.tab==="ventes"&&D.plat){h+=ventesHTML()}
+  else if(D.tab==="params"){
+    if(D.cat.est_plateforme)h+='<div class="box"><h3 style="margin-top:14px">Commission des vendeurs</h3>'+field("s-pct","Commission ajoutée au prix de leurs articles (%)",D.cat.commission_pct||10,'type="number" inputmode="numeric" min="0" max="50"')+'<div class="row"><button class="btn" data-act="savepct">Enregistrer la commission</button></div></div>';
     h+='<div class="box">'+field("s-nom","Nom du catalogue",D.cat.boutique)+field("s-wa","Numéro WhatsApp qui reçoit les commandes",D.cat.whatsapp,'inputmode="numeric"')+field("s-acc","Message d’accroche (optionnel)",D.cat.accroche||"")+field("s-flash","Flash info défilant (optionnel, 200 caractères max)",D.cat.flash_info||"",'maxlength="200" placeholder="Ex : Promo -10 % ce week-end · Livraison gratuite dès 20 000 FCFA"')+brandBox()+'<div class="row"><button class="btn" data-act="saveParams">Enregistrer</button></div></div>';
   }else if(D.edit!==null){
     var p=D.edit===0?{nom:"",detail:"",prix:"",cat:"",photo_url:""}:D.prods.filter(function(x){return x.id===D.edit})[0];
@@ -645,13 +675,62 @@ function dash(){
     field("f-prix","Prix actuel en FCFA (nouveau prix)",p.prix,'type="number" inputmode="numeric" min="0"')+field("f-old","Ancien prix barré (optionnel)",p.ancien_prix||"",'type="number" inputmode="numeric" min="0" placeholder="Laissez vide s’il n’y a pas de promotion"')+field("f-cat","Catégorie",p.cat,'list="catlist" placeholder="Ex : Viandes"')+field("f-bout","Boutique qui dispose l’article (optionnel)",p.boutique_article||"",'maxlength="80" placeholder="Ex : '+esc(D.cat.boutique)+'"')+'<datalist id="catlist">'+cl+'</datalist>'+
     '<label for="photo">Photo principale</label><div class="prev" id="prev">'+(ph?'<img src="'+esc(ph)+'" alt="Aperçu">':"🛍️")+'</div><input id="photo" type="file" accept="image/*">'+
     (ph?'<div class="row"><button class="btn alt" data-act="rmphoto">Retirer la photo</button></div>':'')+
-    '<label for="photo2">Autres photos de l’article (4 maximum)</label><div id="supList">'+supListHTML()+'</div><input id="photo2" type="file" accept="image/*">'+'<div class="row"><button class="btn" data-act="saveProd">Enregistrer</button><button class="btn alt" data-act="cancel">Annuler</button></div></div>';
+    '<label for="photo2">Autres photos de l’article (4 maximum)</label><div id="supList">'+supListHTML()+'</div><input id="photo2" type="file" accept="image/*">'+marcheBox(p)+'<div class="row"><button class="btn" data-act="saveProd">Enregistrer</button><button class="btn alt" data-act="cancel">Annuler</button></div></div>';
   }else{
     h+='<div class="row" style="margin-bottom:12px"><button class="btn" data-act="new">Ajouter un produit</button></div><div class="grid">'+
-    D.prods.map(function(p){return '<article class="item"><div class="emo" aria-hidden="true">'+thumb(p)+'</div><div class="info"><h3>'+esc(p.nom)+'</h3><small>'+esc(p.cat)+(p.disponible===false?" · En rupture":"")+'</small><div class="price">'+priceHTML(p)+'</div><small>👁 '+(p.vues||0)+' vue(s)</small></div><div style="display:flex;flex-direction:column;gap:6px"><button class="btn alt" data-act="edit" data-id="'+p.id+'">Modifier</button><button class="btn alt" data-act="stock" data-id="'+p.id+'">'+(p.disponible===false?"Remettre en stock":"En rupture")+'</button>'+
+    D.prods.map(function(p){return '<article class="item"><div class="emo" aria-hidden="true">'+thumb(p)+'</div><div class="info"><h3>'+esc(p.nom)+'</h3><small>'+esc(p.cat)+(p.disponible===false?" · En rupture":"")+(D.plat&&p.marche_statut&&p.marche_statut!=="non"?" · "+({en_attente:"⏳ en attente de validation",publie:"✅ publié sur "+D.plat.boutique,refuse:"❌ refusé"}[p.marche_statut]||""):"")+'</small><div class="price">'+priceHTML(p)+'</div><small>👁 '+(p.vues||0)+' vue(s)</small></div><div style="display:flex;flex-direction:column;gap:6px"><button class="btn alt" data-act="edit" data-id="'+p.id+'">Modifier</button><button class="btn alt" data-act="stock" data-id="'+p.id+'">'+(p.disponible===false?"Remettre en stock":"En rupture")+'</button>'+
     (D.del===p.id?'<button class="btn danger" data-act="del2" data-id="'+p.id+'">Confirmer</button>':'<button class="btn alt" data-act="del1" data-id="'+p.id+'">Supprimer</button>')+'</div></article>'}).join("")+'</div>'+(D.prods.length?'':'<p class="note">Aucun produit. Ajoutez le premier !</p>');
   }
   $("espace").innerHTML=h;
+}
+var CMD_ST={nouvelle:"Nouvelle",confirmee:"Confirmée",livree:"Livrée",annulee:"Annulée"};
+function priceMk(prix,pct){return Math.ceil(prix*(100+pct)/100)}
+function tabsHTML(){
+  var t=[["produits","Produits"]];
+  if(D.cat.est_plateforme){t.push(["valider","À valider"+(D.pendN?" ("+D.pendN+")":"")],["commandes","Commandes"])}
+  else if(D.plat){t.push(["ventes","Mes ventes"])}
+  t.push(["params","Nom et WhatsApp"]);
+  return '<div class="chips" style="margin-top:12px" role="group" aria-label="Sections">'+t.map(function(x){return '<button class="chip" aria-pressed="'+(D.tab===x[0])+'" data-act="tab" data-v="'+x[0]+'">'+x[1]+'</button>'}).join("")+'</div>';
+}
+function marcheBox(p){
+  if(!D.plat)return "";
+  var st=p.marche_statut||"non",on=D.mk===undefined?(st!=="non"):D.mk,pct=D.plat.commission_pct||10;
+  var badge={en_attente:"⏳ En attente de validation",publie:"✅ Publié sur "+D.plat.boutique,refuse:"❌ Refusé par "+D.plat.boutique+" : modifiez l’article puis redemandez"}[st]||"";
+  return '<div class="box" style="margin-top:14px"><label class="sel"><input type="checkbox" id="f-mk"'+(on?" checked":"")+'><span>Proposer cet article sur <b>'+esc(D.plat.boutique)+'</b></span></label>'+
+  '<p class="note">Sur '+esc(D.plat.boutique)+', le client voit votre prix + '+pct+' %. Il vous paie ce prix et vous reversez la commission une fois la commande livrée. Votre prix sur votre propre catalogue ne change pas. Chaque article est validé avant publication.</p>'+
+  (badge?'<p class="note"><b>'+esc(badge)+'</b></p>':'')+'<p class="note" id="mkPrice">'+(p.prix?"Prix affiché sur "+esc(D.plat.boutique)+" : "+fmt(priceMk(p.prix,pct)):"")+'</p></div>';
+}
+async function loadValider(){
+  var a=await sb.from("produits").select("*").eq("marche_statut","en_attente"),b=await sb.from("produits").select("*").eq("marche_statut","publie"),c=await sb.from("catalogues").select("id,boutique,whatsapp");
+  D.pend=a.data||[];D.pub=b.data||[];D.pendN=D.pend.length;D.vmap={};(c.data||[]).forEach(function(x){D.vmap[x.id]=x});
+}
+async function loadCommandes(){var r=await sb.rpc("commandes_plateforme"),c=await sb.from("catalogues").select("id,boutique");D.cmds=r.data||[];D.vmap={};(c.data||[]).forEach(function(x){D.vmap[x.id]=x})}
+async function loadVentes(){var r=await sb.rpc("mes_ventes");D.ventes=r.data||[]}
+function validerHTML(){
+  var pct=D.cat.commission_pct||10;
+  function li(p,pend){var v=(D.vmap&&D.vmap[p.catalogue_id])||{};
+    return '<article class="item"><div class="emo" aria-hidden="true">'+thumb(p)+'</div><div class="info"><h3>'+esc(p.nom)+'</h3><small>Vendeur : '+esc(v.boutique||"?")+(v.whatsapp?" · +"+esc(v.whatsapp):"")+'</small><div class="price">Prix du vendeur : '+fmt(p.prix)+'</div><small>Affiché au client : '+fmt(priceMk(p.prix,pct))+' (+'+pct+' %)</small></div><div style="display:flex;flex-direction:column;gap:6px">'+
+    (pend?'<button class="btn" data-act="valider" data-ok="1" data-id="'+p.id+'">Publier</button><button class="btn danger" data-act="valider" data-ok="0" data-id="'+p.id+'">Refuser</button>':'<button class="btn alt" data-act="valider" data-ok="0" data-id="'+p.id+'">Retirer</button>')+'</div></article>'}
+  return '<h3 style="margin:14px 0 8px">En attente de validation ('+(D.pend||[]).length+')</h3><div class="grid">'+((D.pend||[]).map(function(p){return li(p,true)}).join("")||'<p class="note">Aucun article à valider.</p>')+'</div>'+
+  '<h3 style="margin:18px 0 8px">Publiés ('+(D.pub||[]).length+')</h3><div class="grid">'+((D.pub||[]).map(function(p){return li(p,false)}).join("")||'<p class="note">Aucun article de vendeur publié.</p>')+'</div>';
+}
+function commandesHTML(){
+  var cs=D.cmds||[],due={},wait=0;
+  cs.forEach(function(c){(c.lignes||[]).forEach(function(l){if(l.commission>0&&!l.reverse){if(c.statut==="livree")due[l.vendeur_id]=(due[l.vendeur_id]||0)+l.commission;else if(c.statut!=="annulee")wait+=l.commission}})});
+  var dk=Object.keys(due),tot=dk.reduce(function(a,k){return a+due[k]},0),nm=function(id){return esc((D.vmap&&D.vmap[id]||{}).boutique||"Vendeur")};
+  var h='<div class="box"><h3 style="margin-top:14px">Commissions à recevoir : '+fmt(tot)+'</h3>'+
+    (dk.length?dk.map(function(k){return '<div class="line"><span>'+nm(k)+'</span><strong>'+fmt(due[k])+'</strong><button class="btn alt" style="padding:6px 10px" data-act="reverse" data-v="'+esc(k)+'">Marquer reversée</button></div>'}).join(""):'<p class="note">Rien à recevoir pour le moment : la commission est due quand la commande est marquée « Livrée ».</p>')+
+    (wait?'<p class="note">En attente de livraison : '+fmt(wait)+'</p>':'')+'</div>';
+  return h+(cs.map(function(c){
+    return '<div class="box"><h3 style="margin-top:14px">Commande n° '+c.id+' · '+esc(CMD_ST[c.statut]||c.statut)+'</h3><p class="note" style="margin:0">'+esc(new Date(c.cree_le).toLocaleString("fr-FR"))+' · Client : '+esc(c.client_nom)+'</p>'+
+    (c.lignes||[]).map(function(l){return '<div class="line"><span>'+l.qte+' × '+esc(l.nom)+(l.taille?' ('+esc(l.taille)+')':'')+'<br><small>'+nm(l.vendeur_id)+(l.commission?' · commission '+fmt(l.commission)+(l.reverse?' ✓ reversée':''):'')+'</small></span><strong>'+fmt(l.qte*l.prix_unitaire)+'</strong></div>'}).join("")+
+    '<p style="font-weight:700;margin:8px 0">Total : '+fmt(c.total)+'</p><div class="row">'+["confirmee","livree","annulee"].map(function(st){return c.statut===st?"":'<button class="btn alt" style="padding:6px 10px" data-act="statutcmd" data-id="'+c.id+'" data-st="'+st+'">'+CMD_ST[st]+'</button>'}).join("")+'</div></div>'}).join("")||'<p class="note">Aucune commande enregistrée.</p>');
+}
+function ventesHTML(){
+  var vs=D.ventes||[],due=0,wait=0;
+  vs.forEach(function(v){if(v.commission>0&&!v.reverse){if(v.statut==="livree")due+=v.commission;else if(v.statut!=="annulee")wait+=v.commission}});
+  return '<div class="box"><h3 style="margin-top:14px">Commission à reverser à '+esc(D.plat.boutique)+' : '+fmt(due)+'</h3><p class="note">Vous encaissez le prix affiché auprès du client, puis vous reversez la commission une fois la commande livrée.'+(wait?' En attente de livraison : '+fmt(wait)+'.':'')+'</p></div>'+
+  (vs.map(function(v){return '<div class="line"><span>Commande n° '+v.numero+' · '+esc(CMD_ST[v.statut]||v.statut)+'<br>'+v.qte+' × '+esc(v.nom)+(v.taille?' ('+esc(v.taille)+')':'')+'<br><small>'+esc(new Date(v.cree_le).toLocaleDateString("fr-FR"))+(v.commission?' · commission '+fmt(v.commission)+(v.reverse?' ✓ reversée':''):'')+'</small></span><strong>'+fmt(v.qte*v.prix_unitaire)+'</strong></div>'}).join("")||'<p class="note">Aucune vente sur le marché pour le moment.</p>');
 }
 function resize(file,max,type){return new Promise(function(res){
   var r=new FileReader();r.onerror=function(){res(null)};
@@ -660,6 +739,7 @@ function resize(file,max,type){return new Promise(function(res){
   r.readAsDataURL(file)})}
 
 $("espace").addEventListener("input",function(e){
+  if(e.target.id==="f-prix"&&$("mkPrice")&&D.plat){var pv=parseInt(e.target.value,10);$("mkPrice").textContent=isNaN(pv)?"":"Prix affiché sur "+D.plat.boutique+" : "+fmt(priceMk(pv,D.plat.commission_pct||10))}
   if(e.target.id==="s-col")D.couleur=e.target.value;
   if(e.target.id==="c-nom"){$("c-slug").value=slugify(e.target.value);}
   if(e.target.id==="c-nom"||e.target.id==="c-slug"){$("c-url").textContent="Lien : "+location.origin+location.pathname+"?b="+val("c-slug")}
@@ -685,6 +765,7 @@ $("espace").addEventListener("submit",async function(e){
   }
 });
 $("espace").addEventListener("change",async function(e){
+  if(e.target.id==="f-mk"){D.mk=e.target.checked;return}
   if((e.target.id==="s-logo"||e.target.id==="s-ban"||e.target.id==="s-ld")&&e.target.files[0]){return uploadBrand(e.target.id==="s-logo"?"logo":e.target.id==="s-ld"?"loader":"banniere",e.target.files[0])}
   if(e.target.id==="f-dispo"){D.dispo=e.target.checked;return}
   if(e.target.id==="video"&&e.target.files[0]){return uploadVideo(e.target.files[0])}
@@ -706,10 +787,14 @@ $("espace").addEventListener("click",async function(e){
   if(act==="mode"){D.mode=D.mode==="login"?"signup":"login";return authView()}
   if(act==="logout"){await sb.auth.signOut();D.edit=null;return renderEspace()}
   if(act==="copy"){try{await navigator.clipboard.writeText($("lien").value);flash(true,"Lien copié.")}catch(x){$("lien").select();flash(true,"Sélectionné : copiez-le.")}return dash()}
-  if(act==="tab"){D.tab=e.target.getAttribute("data-v");D.edit=null}
-  else if(act==="new"){D.edit=0;D.photo=undefined;D.tz=[];D.dispo=true;D.video=undefined;D.sup=[]}
-  else if(act==="edit"){D.edit=id;D.photo=undefined;D.tz=sizesOf(D.prods.filter(function(x){return x.id===id})[0]);D.dispo=D.prods.filter(function(x){return x.id===id})[0].disponible!==false;D.video=undefined;D.sup=(D.prods.filter(function(x){return x.id===id})[0].photos_sup||[]).slice()}
+  if(act==="tab"){D.tab=e.target.getAttribute("data-v");D.edit=null;if(D.tab==="valider")await loadValider();else if(D.tab==="commandes")await loadCommandes();else if(D.tab==="ventes")await loadVentes()}
+  else if(act==="new"){D.mk=undefined;D.edit=0;D.photo=undefined;D.tz=[];D.dispo=true;D.video=undefined;D.sup=[]}
+  else if(act==="edit"){D.mk=undefined;D.edit=id;D.photo=undefined;D.tz=sizesOf(D.prods.filter(function(x){return x.id===id})[0]);D.dispo=D.prods.filter(function(x){return x.id===id})[0].disponible!==false;D.video=undefined;D.sup=(D.prods.filter(function(x){return x.id===id})[0].photos_sup||[]).slice()}
   else if(act==="cancel"){D.edit=null}
+  else if(act==="valider"){var okv=e.target.getAttribute("data-ok")==="1",vr=await sb.rpc("valider_article",{p_id:id,p_ok:okv});flash(!vr.error,vr.error?vr.error.message:(okv?"Article publié.":"Article refusé."));await loadValider()}
+  else if(act==="statutcmd"){var sr=await sb.rpc("changer_statut_commande",{p_id:id,p_statut:e.target.getAttribute("data-st")});flash(!sr.error,sr.error?sr.error.message:"Commande mise à jour.");await loadCommandes()}
+  else if(act==="reverse"){var rr=await sb.rpc("marquer_reverse",{p_vendeur:e.target.getAttribute("data-v")});flash(!rr.error,rr.error?rr.error.message:"Commission marquée comme reversée.");await loadCommandes()}
+  else if(act==="savepct"){var pc=parseInt($("s-pct").value,10),cr=await sb.rpc("regler_commission",{p_pct:pc});if(!cr.error)D.cat.commission_pct=pc;flash(!cr.error,cr.error?cr.error.message:"Commission enregistrée : "+pc+" %.")}
   else if(act==="rmphoto"){D.photo=""}
   else if(act==="rmsup"){D.sup.splice(parseInt(e.target.getAttribute("data-i"),10),1);$("supList").innerHTML=supListHTML();return}
   else if(act==="rmvideo"){D.video=""}
@@ -731,6 +816,7 @@ $("espace").addEventListener("click",async function(e){
     var old=parseInt($("f-old").value,10);if(!isNaN(old)&&old<=prix){flash(false,"L’ancien prix doit être supérieur au nouveau prix.");return dash()}
     var row={boutique_article:val("f-bout"),photos_sup:D.sup||[],nom:val("f-nom"),detail:val("f-det"),description:val("f-desc"),disponible:$("f-dispo")?$("f-dispo").checked:true,tailles:D.tz.slice().sort(function(a,b){return SZ.indexOf(a)-SZ.indexOf(b)}).join(","),prix:prix,ancien_prix:isNaN(old)?null:old,cat:val("f-cat")||"Divers"};
     if(D.photo!==undefined)row.photo_url=D.photo;if(D.video!==undefined)row.video_url=D.video;
+    if(D.plat){var st0=D.edit===0?"non":(D.prods.filter(function(x){return x.id===D.edit})[0].marche_statut||"non"),mk0=$("f-mk")?$("f-mk").checked:(D.mk!==undefined?D.mk:st0!=="non");row.marche_statut=mk0?(st0==="publie"||st0==="en_attente"?st0:"en_attente"):"non"}
     var q=D.edit===0?await sb.from("produits").insert(Object.assign({catalogue_id:D.cat.id},row)):await sb.from("produits").update(row).eq("id",D.edit);
     if(q.error){flash(false,q.error.message);return dash()}
     D.edit=null;D.photo=undefined;flash(true,"Produit enregistré.");return renderEspace();
